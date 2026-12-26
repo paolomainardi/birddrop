@@ -29,6 +29,8 @@ const syncSynopsis = `sync [list] [-json]                        what is in sync
        birdcp sync [-wait <time>] <folder> <device>:     keep a folder the same on another device
        birdcp sync accept [options] [name] [folder]      accept a request
        birdcp sync decline <name>                        refuse a request
+       birdcp sync ignore <folder> [pattern]...          leave files out, or show what is left out
+       birdcp sync restore [options] [file]              bring back an old version of a file
        birdcp sync stop <folder>                         stop, and keep the files`
 
 type syncOptions struct {
@@ -72,8 +74,12 @@ func runSync(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 			return runSyncAccept(ctx, store, args[1:], stdin, stdout, stderr)
 		case "decline":
 			return runSyncDecline(store, args[1:], stdout, stderr)
+		case "ignore":
+			return runSyncIgnore(store, args[1:], stdout, stderr)
 		case "stop":
 			return runSyncStop(ctx, store, args[1:], stdout, stderr)
+		case "restore":
+			return runSyncRestore(ctx, store, args[1:], stdin, stdout, stderr)
 		}
 	}
 	fs := newFlags(syncSynopsis, stderr)
@@ -674,7 +680,8 @@ func parseChoice(answer string, list []offer) ([]offer, bool) {
 	return out, len(out) > 0
 }
 
-// prompt reads one line, and gives up when the user presses Ctrl+C.
+// prompt reads one line, and gives up when the user presses Ctrl+C. The end of
+// the input is a no.
 func prompt(ctx context.Context, out *ui.UI, in *bufio.Reader, question string) (string, error) {
 	out.Print(question)
 	got := make(chan string, 1)
@@ -685,10 +692,11 @@ func prompt(ctx context.Context, out *ui.UI, in *bufio.Reader, question string) 
 	select {
 	case <-ctx.Done():
 		out.Line()
-		return "", errors.New("stopped: nothing was accepted")
+		return "", errors.New("stopped")
 	case text := <-got:
 		if text == "" { // the end of the input
 			out.Line()
+			return "n", nil
 		}
 		return strings.TrimSpace(text), nil
 	}

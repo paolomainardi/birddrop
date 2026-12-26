@@ -1,6 +1,6 @@
 ---
 name: birdcp
-description: Copy files and folders between the user's own NetBird devices, or keep a folder in sync on two of them, with the birdcp command line tool. Use this skill whenever the user wants to send, copy, move or share a file, folder, screenshot, log or build output to another of their machines ("send this to my mac", "copy the report to my desktop", "get this file onto my laptop"), wants the same folder on two machines ("keep my notes in sync with the desktop", "why is this folder not syncing"), mentions birdcp, asks for a Taildrop or AirDrop equivalent on NetBird, or has trouble with birdcp login, its service or its devices, even when they do not name the tool.
+description: Copy files and folders between the user's own NetBird devices, send the clipboard to another one, or keep a folder in sync on two of them, with the birdcp command line tool. Use this skill whenever the user wants to send, copy, move or share a file, folder, screenshot, log or build output to another of their machines ("send this to my mac", "copy the report to my desktop", "get this file onto my laptop"), wants the same folder on two machines ("keep my notes in sync with the desktop", "why is this folder not syncing"), wants to paste on one device what they copied on another, mentions birdcp, asks for a Taildrop or AirDrop equivalent on NetBird, or has trouble with birdcp login, its service or its devices, even when they do not name the tool.
 ---
 
 # birdcp
@@ -36,9 +36,17 @@ If a file of 1 MiB or more stops halfway, send that file again: it continues whe
 
 A folder marked `!` and `incomplete` misses the files listed above it. Send the whole folder again: it arrives complete under a new name, such as `photos (1)`, and the incomplete one stays until the user removes it. Sending only the missing files puts them at the top of the inbox, outside the folder.
 
+## Send the clipboard
+
+`birdcp clip desktop:` puts the text or PNG image that is on this device's clipboard on the clipboard of the other one. It replaces what was there.
+
+- Run it only when the user asks for the clipboard: it can hold something private. To send text or a file of your own, use a copy.
+- Exit code `0` means it arrived. A line with `saved as a file` means that the other device has no desktop session or misses a tool: tell the user the path after `In`, and the command after `→`.
+- `marked the clipboard as secret` means a password manager put it there. Do not work around it.
+
 ## See what arrived
 
-`birdcp history -json` lists what this device received, the newest first: `time`, `device`, `name`, `kind`, `files`, `size` and `path`. `exists` is false when the user moved or deleted it. It shows 20 entries; `-n 0` shows all, and `birdcp history -json macbook:` only those from one device. Use it to find "the file I just sent from my laptop" instead of guessing in the inbox.
+`birdcp history -json` lists what this device received, the newest first: `time`, `device`, `name`, `kind`, `files`, `size` and `path`. `exists` is false when the user moved or deleted it. A `kind` of `clipboard` with an empty `path` went on the clipboard. It shows 20 entries; `-n 0` shows all, and `birdcp history -json macbook:` only those from one device. Use it to find "the file I just sent from my laptop" instead of guessing in the inbox.
 
 ## Keep a folder in sync
 
@@ -51,13 +59,20 @@ birdcp sync ~/notes desktop: -wait 10m             # exit code 0 only when it is
 birdcp sync accept -from macbook notes             # accept a request on this device
 birdcp sync accept -from macbook notes ~/elsewhere # in another folder
 birdcp sync decline notes
+birdcp sync ignore ~/project node_modules '*.log'  # leave files out, on every device
+birdcp sync ignore -json ~/project                 # what is left out
+birdcp sync ignore ~/project -remove '*.log'
 birdcp sync stop ~/notes                           # the files stay on both devices
+birdcp sync restore -json                          # deleted and replaced files that can come back
+birdcp sync restore -json ~/notes/todo.txt         # the versions of one file
+birdcp sync restore -version <version> ~/notes/todo.txt
 ```
 
 - **Ask the user before `accept`.** It lets the other device change and delete files in that folder. Tell them the folder, the device and the size from `birdcp sync list -json`. A request is not a permission. The same goes for `-all`, and for `-merge`, which mixes the request with files that are already there.
 - **The user accepts on the other device.** After you ask for a sync, tell them to run `birdcp sync accept` there. The request does not expire, so do not wait for it unless they are doing it now.
+- **Leave files out before the first sync.** For a code folder, propose to leave out what can be built again, such as `node_modules`, and run `ignore` before `sync`. Quote patterns with `*`. `/build` matches only at the top of the folder. `!name`, `[ab]` and `{a,b}` are refused. Files that are already on a device stay there.
 - **Report from the JSON.** `state` is `in-sync`, `syncing`, `waiting` (not accepted yet), `starting`, `offline`, `not-shared` (declined or stopped there) or `problem`. `fix` is the next step and `problems` lists the files. `offline` needs nothing: it goes on when the device is back.
-- **Deleted or replaced files** are in `.stversions` inside the synced folder, on the device that received the change, for 30 days. Sync is not a backup.
+- **Deleted or replaced files** stay for 30 days on the device that received the change. Read the versions with `-json`, agree on one with the user, then pass its `version`. `others` names the devices that keep more versions, with the command to run there. A restore changes the file on every device, and the file that was there is kept as a version. Folders come back one file at a time. Sync is not a backup.
 
 ## Limits
 
@@ -93,6 +108,7 @@ If `birdcp` is not installed, suggest `brew install paolomainardi/tap/birdcp`, o
 | `birdcp is not running on the other device` | `birdcp service install` has to run on the **other** device |
 | `the other device does not answer`, or `birdcp does not answer` in the list | A NetBird access policy must allow TCP port `44144` between the devices |
 | `needs Syncthing to sync folders` | Install it on the device in the message, with the command it shows. Ask the user first |
+| `does not accept a clipboard` | The user turned it off there with `-no-clipboard`. Send a file instead |
 | A sync stays on `starting` | The NetBird access policy must also allow TCP port `44145` |
 | `NetBird is not connected` | The user runs `netbird up` |
 

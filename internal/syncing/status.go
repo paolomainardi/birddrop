@@ -111,6 +111,10 @@ func (s *Store) Status(ctx context.Context, ask AskDevice, keep func(Status) boo
 		wg.Go(func() { api.fill(ctx, &rows[i], id, conns.Connections[id].Connected, ask) })
 	}
 	wg.Wait()
+	for i := range rows {
+		wg.Go(func() { rows[i].addIgnores(ctx, problem == nil) })
+	}
+	wg.Wait()
 	return rows, problem, nil
 }
 
@@ -196,6 +200,8 @@ func explain(reason, folder string) (text, fix string) {
 	case has("path missing", "marker missing"):
 		return "the folder is not there, so nothing is synced or deleted",
 			"bring it back, or run `birdcp sync stop " + Quote(folder) + "` if you removed it on purpose"
+	case has("contains ignored files"):
+		return "it was deleted on the other device, but still has files here that do not sync: delete it here too, after you move the files you need", ""
 	case has("no space left", "insufficient space"):
 		return "the disk is full", "free some space"
 	case has("permission denied", "operation not permitted"):
@@ -266,5 +272,6 @@ func (a *api) do(ctx context.Context, method, path string, query url.Values, in,
 	if out == nil {
 		return nil
 	}
-	return json.UnmarshalRead(io.LimitReader(resp.Body, 16<<20), out)
+	// A folder with very many old versions has a long answer.
+	return json.UnmarshalRead(io.LimitReader(resp.Body, 256<<20), out)
 }

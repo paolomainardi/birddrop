@@ -32,7 +32,7 @@ func historyFlags(fs *flag.FlagSet) historyOptions {
 
 type historyJSON struct {
 	history.Entry `json:",inline"`
-	// Exists is false when the file is not there any more.
+	// Exists is false when there is no file, or not any more.
 	Exists bool `json:"exists"`
 }
 
@@ -112,25 +112,31 @@ func printHistory(u *ui.UI, list []history.Entry, now time.Time) {
 	var when, name, device int
 	for i, e := range list {
 		r := row{arrivedAt(e.Time, now), ui.Clean(e.Name), ui.Clean(e.Device)}
-		if e.Kind == history.Folder {
+		switch {
+		case e.Kind == history.Folder:
 			r.name += "/"
+		case e.Path == "":
+			r.name = "clipboard, " + r.name
 		}
 		rows[i] = r
 		when, name, device = max(when, len(r.when)), max(name, len([]rune(r.name))), max(device, len(r.device))
 	}
 	name = min(name, maxNameWidth)
-	dir := filepath.Dir(list[0].Path)
+	dir := ""
+	if i := slices.IndexFunc(list, func(e history.Entry) bool { return e.Path != "" }); i >= 0 {
+		dir = filepath.Dir(list[i].Path)
+	}
 	for i, e := range list {
 		r := rows[i]
 		about := ui.Size(e.Size)
 		if e.Kind == history.Folder {
 			about = contents(e.Files, e.Size)
 		}
-		if d := filepath.Dir(e.Path); d != dir {
+		if d := filepath.Dir(e.Path); e.Path != "" && d != dir {
 			about += "  in " + ui.Clean(shortDir(d))
 		}
 		shown := ui.Pad(r.name, name)
-		if stillThere(e) {
+		if e.Path == "" || stillThere(e) {
 			shown = u.Bold(shown)
 		} else {
 			shown = u.Dim(shown)
@@ -138,7 +144,9 @@ func printHistory(u *ui.UI, list []history.Entry, now time.Time) {
 		}
 		u.Line(u.Dim(ui.Pad(r.when, when)), "  ", shown, "  from ", ui.Pad(r.device, device), "  ", u.Dim(about))
 	}
-	u.Line(u.Dim("In "), ui.Clean(shortDir(dir)))
+	if dir != "" {
+		u.Line(u.Dim("In "), ui.Clean(shortDir(dir)))
+	}
 }
 
 // arrivedAt is short for a recent day, for example "today 18:40".
@@ -158,6 +166,9 @@ func entry(a receive.Arrival, dir string) history.Entry {
 	e := history.Entry{Time: time.Now().Truncate(time.Second), Device: a.From.Name, Name: a.Name, Kind: history.File, Files: 1, Size: a.Size, Path: arrivalPath(a, dir)}
 	if a.Folder {
 		e.Kind, e.Files = history.Folder, a.Files
+	}
+	if a.Clipboard != "" {
+		return clipboardEntry(e, a)
 	}
 	return e
 }

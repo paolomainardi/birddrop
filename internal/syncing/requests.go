@@ -359,12 +359,22 @@ func HasFiles(dir string) (bool, error) {
 		return false, nil
 	}
 	return slices.ContainsFunc(entries, func(e fs.DirEntry) bool {
-		return !slices.Contains([]string{marker, versions, ".DS_Store"}, e.Name())
+		return !slices.Contains([]string{marker, versions, ownIgnores, ".DS_Store"}, e.Name())
 	}), err
 }
 
-// Contents counts the files Syncthing would send.
+// Contents counts the files Syncthing would send. It fails when a line of
+// IgnoreFile cannot be used, because the files it means would be sent.
 func Contents(ctx context.Context, dir string) (files int, size int64, err error) {
+	rules, err := ReadIgnore(dir)
+	if err != nil {
+		return 0, 0, err
+	}
+	if len(rules.Bad) > 0 {
+		p := rules.Problems()[0]
+		return 0, 0, fmt.Errorf("%s, %s: %s", p.File, p.Reason, rules.Fix(dir))
+	}
+	ignored := rules.match()
 	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		switch {
 		case ctx.Err() != nil:
@@ -376,7 +386,14 @@ func Contents(ctx context.Context, dir string) (files int, size int64, err error
 			return nil // Syncthing reports it later
 		case d.IsDir() && (d.Name() == marker || d.Name() == versions):
 			return fs.SkipDir
-		case !d.Type().IsRegular():
+		}
+		rel, err := filepath.Rel(dir, path)
+		switch {
+		case err != nil:
+			return err
+		case ignored(rel) && d.IsDir():
+			return fs.SkipDir
+		case ignored(rel), rel == ownIgnores, !d.Type().IsRegular():
 			return nil
 		}
 		if info, err := d.Info(); err == nil {

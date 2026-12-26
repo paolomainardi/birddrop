@@ -459,3 +459,26 @@ func TestBusyReceiverIsTriedAgain(t *testing.T) {
 		t.Fatalf("sent = %+v, %v", sent, err)
 	}
 }
+
+func TestSyncVersionsRefused(t *testing.T) {
+	const query = "/v1/sync/0123456789ab/versions?path=sub%2Fa+b.txt"
+	for status, want := range map[int]string{
+		http.StatusNotFound: "older birdcp", http.StatusForbidden: "does not know this one", http.StatusConflict: "does not sync with you",
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.String() != query {
+				t.Errorf("asked %s", r.URL)
+			}
+			http.Error(w, "this folder does not sync with you", status)
+		}))
+		c := New(Route{
+			To:     netip.MustParseAddrPort(srv.Listener.Addr().String()),
+			From:   netip.MustParseAddr("127.0.0.1"),
+			Verify: func(context.Context) error { return nil },
+		})
+		if _, err := c.SyncVersions(t.Context(), "0123456789ab", "sub/a b.txt"); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%d: %v", status, err)
+		}
+		srv.Close()
+	}
+}

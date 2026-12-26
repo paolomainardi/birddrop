@@ -1,15 +1,18 @@
 package main
 
 import (
+	"context"
 	"embed"
 	"flag"
 	"fmt"
 	"io"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/paolomainardi/birdcp/internal/devices"
 	"github.com/paolomainardi/birdcp/internal/syncing"
+	"github.com/paolomainardi/birdcp/internal/ui"
 )
 
 //go:embed completions
@@ -76,6 +79,8 @@ func candidates(args []string, list func() []devices.Device) []string {
 		portFlag(fs)
 	case "status":
 		fs.Bool("json", false, "print the state as JSON, for scripts and agents")
+	case "clip":
+		portFlag(fs)
 	case "history":
 		historyFlags(fs)
 	case "receive":
@@ -85,11 +90,12 @@ func candidates(args []string, list func() []devices.Device) []string {
 	case "sync":
 		if len(words) == 1 && !strings.HasPrefix(current, "-") {
 			return []string{
-				"list\tshow the folders in sync, and the requests", "accept\taccept a request", "decline\trefuse a request", "stop\tstop syncing a folder, and keep the files", completeFiles,
+				"list\tshow the folders in sync, and the requests", "accept\taccept a request", "decline\trefuse a request",
+				"ignore\tleave files out of a folder", "restore\tbring back an old version of a file", "stop\tstop syncing a folder, and keep the files", completeFiles,
 			}
 		}
 		syncCommand = "sync"
-		if len(words) > 1 && slices.Contains([]string{"list", "accept", "decline", "stop"}, words[1]) {
+		if len(words) > 1 && slices.Contains([]string{"list", "accept", "decline", "ignore", "restore", "stop"}, words[1]) {
 			syncCommand, words = words[1], words[1:]
 		}
 		switch syncCommand {
@@ -101,6 +107,10 @@ func candidates(args []string, list func() []devices.Device) []string {
 			acceptFlags(fs)
 		case "decline":
 			fromFlag(fs)
+		case "ignore":
+			ignoreFlags(fs)
+		case "restore":
+			restoreFlags(fs)
 		}
 	case "completion":
 		if len(words) == 1 {
@@ -156,7 +166,7 @@ func candidates(args []string, list func() []devices.Device) []string {
 	switch {
 	case strings.HasPrefix(current, "-"):
 		return flagCandidates(fs)
-	case command == "history":
+	case command == "clip", command == "history":
 		if positional > 0 {
 			return nil
 		}
@@ -165,11 +175,17 @@ func candidates(args []string, list func() []devices.Device) []string {
 		return nil
 	case syncCommand == "accept" && positional == 1:
 		return []string{completeFiles} // the folder to use
+	case syncCommand == "ignore":
+		return ignoreCandidates(words)
 	case syncCommand != "" && syncCommand != "sync":
 		if positional > 0 {
 			return nil
 		}
-		return syncCandidates(syncCommand)
+		out := syncCandidates(syncCommand)
+		if syncCommand == "restore" {
+			out = append(out, completeFiles)
+		}
+		return out
 	case !isCopy && syncCommand == "":
 		return nil
 	}
@@ -234,7 +250,18 @@ func syncCandidates(command string) []string {
 		return nil
 	}
 	var out []string
-	if command == "stop" {
+	if command == "restore" {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		list, _ := allKept(ctx, store, st.Folders, ui.New(io.Discard))
+		for _, k := range list[:min(len(list), maxKept)] {
+			if k.Path() == ui.Clean(k.Path()) { // the shell scripts read lines
+				out = append(out, k.Path()+"\treplaced "+when(k.Versions[0].Replaced))
+			}
+		}
+		return out
+	}
+	if command != "accept" && command != "decline" {
 		for _, f := range st.Folders {
 			out = append(out, f.Path+"\tin sync with "+f.Peers[0].Device)
 		}

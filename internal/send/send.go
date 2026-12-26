@@ -407,6 +407,19 @@ func (c *Client) SyncState(ctx context.Context, id string) (string, error) {
 	return answer.State, err
 }
 
+// SyncVersions asks when the old versions of a file on the other device were
+// replaced. name is the path below the synced folder.
+func (c *Client) SyncVersions(ctx context.Context, id, name string) ([]time.Time, error) {
+	var answer syncing.KeptAnswer
+	where := c.base + "/v1/sync/" + url.PathEscape(id) + "/versions?" + url.Values{"path": {name}}.Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, where, http.NoBody)
+	if err != nil {
+		return nil, err
+	}
+	err = c.exchange(req, &answer)
+	return answer.Replaced, err
+}
+
 // explain turns a failed request into what the user can do about it.
 func explain(err error) error {
 	// The address in it means nothing to the user.

@@ -19,8 +19,9 @@ import (
 
 // The kinds of entries.
 const (
-	File   = "file"
-	Folder = "folder"
+	File      = "file"
+	Folder    = "folder"
+	Clipboard = "clipboard"
 )
 
 // Entry is one arrival.
@@ -31,7 +32,8 @@ type Entry struct {
 	Kind   string    `json:"kind"`
 	Files  int       `json:"files"`
 	Size   int64     `json:"size"`
-	// Path is where it landed. The user can have moved it since then.
+	// Path is where it landed. The user can have moved it since then. It is
+	// empty for a clipboard that was not saved as a file.
 	Path string `json:"path"`
 }
 

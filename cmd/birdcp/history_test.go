@@ -81,6 +81,33 @@ func TestHistory(t *testing.T) {
 	}
 }
 
+func TestHistoryOfClipboards(t *testing.T) {
+	setup(t)
+	log, err := history.Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mac := devices.Device{Name: "macbook"}
+	show := func(a receive.Arrival) string {
+		t.Helper()
+		if err := log.Add(entry(a, "/in")); err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		if err := run(t.Context(), []string{"history"}, &out, &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	if got := show(receive.Arrival{From: mac, Clipboard: "text", Size: 5}); !strings.HasSuffix(got, "clipboard, text  from macbook  5 B\n") {
+		t.Errorf("on the clipboard:\n%s", got)
+	}
+	got := show(receive.Arrival{From: mac, Clipboard: "image", Name: "clipboard.png", Size: 9})
+	if !strings.Contains(got, "clipboard.png    from macbook  9 B  moved or deleted\n") || !strings.HasSuffix(got, "In /in\n") {
+		t.Errorf("saved:\n%s", got)
+	}
+}
+
 func TestArrivedAt(t *testing.T) {
 	now := time.Date(2026, 12, 26, 18, 40, 0, 0, time.Local)
 	for want, at := range map[string]time.Time{

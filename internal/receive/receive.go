@@ -14,8 +14,10 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/paolomainardi/birdcp/internal/clipboard"
 	"github.com/paolomainardi/birdcp/internal/devices"
 	"github.com/paolomainardi/birdcp/internal/inbox"
 	"github.com/paolomainardi/birdcp/internal/syncing"
@@ -52,7 +54,10 @@ type Server struct {
 	// Received is called for each file, and once for each folder when it is
 	// complete. It may be nil.
 	Received func(Arrival)
-	Log      *slog.Logger
+	// Clipboard replaces the clipboard of this device. Without it, a clipboard
+	// is refused.
+	Clipboard func(context.Context, clipboard.Content) error
+	Log       *slog.Logger
 	// MaxSize is the largest accepted file in bytes. Zero means no limit.
 	MaxSize int64
 	// Sync keeps the requests to sync a folder. Without it, they are refused.
@@ -103,6 +108,12 @@ func (s *Server) Handler() http.Handler {
 		}
 		s.store(w, r, from, arriving)
 	})
+	var clipboardBusy sync.Mutex
+	mux.HandleFunc("POST /v1/clipboard", func(w http.ResponseWriter, r *http.Request) {
+		if from, ok := s.authorize(w, r); ok {
+			s.putClipboard(w, r, from, &clipboardBusy)
+		}
+	})
 	if s.Sync != nil {
 		mux.HandleFunc("POST /v1/sync", func(w http.ResponseWriter, r *http.Request) {
 			if from, ok := s.authorize(w, r); ok {
@@ -117,6 +128,11 @@ func (s *Server) Handler() http.Handler {
 					return
 				}
 				writeJSON(w, http.StatusOK, syncing.Answer{State: state})
+			}
+		})
+		mux.HandleFunc("GET /v1/sync/{id}/versions", func(w http.ResponseWriter, r *http.Request) {
+			if from, ok := s.authorize(w, r); ok {
+				s.versions(w, r, from)
 			}
 		})
 	}
@@ -157,6 +173,23 @@ func (s *Server) askSync(w http.ResponseWriter, r *http.Request, from devices.De
 		}
 	}
 	writeJSON(w, http.StatusOK, answer)
+}
+
+// versions says whether old versions of a file are here, and since when.
+func (s *Server) versions(w http.ResponseWriter, r *http.Request, from devices.Device) {
+	answer, err := s.Sync.VersionsFor(r.Context(), from.Name, r.PathValue("id"), r.URL.Query().Get("path"))
+	switch {
+	case errors.Is(err, syncing.ErrInvalid):
+		http.Error(w, err.Error(), http.StatusBadRequest)
+	case errors.Is(err, syncing.ErrNotShared):
+		// Not 404: that is what an older birdcp answers.
+		http.Error(w, err.Error(), http.StatusConflict)
+	case err != nil:
+		s.Log.Warn("could not look for old versions", "from", from.Name, "error", err)
+		http.Error(w, "the sync does not run there right now", http.StatusServiceUnavailable)
+	default:
+		writeJSON(w, http.StatusOK, answer)
+	}
 }
 
 func (s *Server) syncFailed(w http.ResponseWriter, from devices.Device, err error) {
