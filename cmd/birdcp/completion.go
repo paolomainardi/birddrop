@@ -76,6 +76,8 @@ func candidates(args []string, list func() []devices.Device) []string {
 		portFlag(fs)
 	case "status":
 		fs.Bool("json", false, "print the state as JSON, for scripts and agents")
+	case "clip":
+		portFlag(fs)
 	case "history":
 		historyFlags(fs)
 	case "receive":
@@ -85,11 +87,12 @@ func candidates(args []string, list func() []devices.Device) []string {
 	case "sync":
 		if len(words) == 1 && !strings.HasPrefix(current, "-") {
 			return []string{
-				"list\tshow the folders in sync, and the requests", "accept\taccept a request", "decline\trefuse a request", "stop\tstop syncing a folder, and keep the files", completeFiles,
+				"list\tshow the folders in sync, and the requests", "accept\taccept a request", "decline\trefuse a request", "stop\tstop syncing a folder, and keep the files",
+				"ignore\tleave files out of a folder", completeFiles,
 			}
 		}
 		syncCommand = "sync"
-		if len(words) > 1 && slices.Contains([]string{"list", "accept", "decline", "stop"}, words[1]) {
+		if len(words) > 1 && slices.Contains([]string{"list", "accept", "decline", "stop", "ignore"}, words[1]) {
 			syncCommand, words = words[1], words[1:]
 		}
 		switch syncCommand {
@@ -101,6 +104,8 @@ func candidates(args []string, list func() []devices.Device) []string {
 			acceptFlags(fs)
 		case "decline":
 			fromFlag(fs)
+		case "ignore":
+			ignoreFlags(fs)
 		}
 	case "completion":
 		if len(words) == 1 {
@@ -156,7 +161,7 @@ func candidates(args []string, list func() []devices.Device) []string {
 	switch {
 	case strings.HasPrefix(current, "-"):
 		return flagCandidates(fs)
-	case command == "history":
+	case command == "clip", command == "history":
 		if positional > 0 {
 			return nil
 		}
@@ -165,6 +170,8 @@ func candidates(args []string, list func() []devices.Device) []string {
 		return nil
 	case syncCommand == "accept" && positional == 1:
 		return []string{completeFiles} // the folder to use
+	case syncCommand == "ignore":
+		return ignoreCandidates(words)
 	case syncCommand != "" && syncCommand != "sync":
 		if positional > 0 {
 			return nil
@@ -234,7 +241,7 @@ func syncCandidates(command string) []string {
 		return nil
 	}
 	var out []string
-	if command == "stop" {
+	if command != "accept" && command != "decline" {
 		for _, f := range st.Folders {
 			out = append(out, f.Path+"\tin sync with "+f.Peers[0].Device)
 		}

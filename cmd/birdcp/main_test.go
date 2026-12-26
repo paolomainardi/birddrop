@@ -106,7 +106,7 @@ func TestReceiveStopsCleanly(t *testing.T) {
 }
 
 func TestUsage(t *testing.T) {
-	for _, args := range [][]string{nil, {"nope"}, {"main.go"}, {"desktop:"}, {"main.go", ":"}, {"main.go", "desktop"}, {"main.go", "desktop:dir"}, {"service"}, {"receive", "-port", "0"}, {"receive", "-max-size", "-1"}, {"history", "a", "desktop:"}, {"history", "-n", "-1"}} {
+	for _, args := range [][]string{nil, {"nope"}, {"main.go"}, {"desktop:"}, {"main.go", ":"}, {"main.go", "desktop"}, {"main.go", "desktop:dir"}, {"service"}, {"receive", "-port", "0"}, {"receive", "-max-size", "-1"}, {"history", "a", "desktop:"}, {"history", "-n", "-1"}, {"clip"}, {"clip", "desktop"}, {"clip", ":"}, {"clip", "a", "desktop:"}} {
 		var out bytes.Buffer
 		if err := run(t.Context(), args, &out, &out); !errors.Is(err, errUsage) || out.Len() == 0 {
 			t.Errorf("%v: err = %v, output %q", args, err, out.String())
@@ -227,8 +227,10 @@ func TestSkillInstall(t *testing.T) {
 func TestArrivalNote(t *testing.T) {
 	from := devices.Device{Name: "macbook"}
 	for want, a := range map[notify.Note]receive.Arrival{
-		{Title: "File from macbook", Message: "a.txt", Path: "/in/a.txt"}:             {From: from, Name: "a.txt"},
-		{Title: "Folder from macbook", Message: "photos, 1 file", Path: "/in/photos"}: {From: from, Name: "photos", Files: 1, Folder: true},
+		{Title: "File from macbook", Message: "a.txt", Path: "/in/a.txt"}:                               {From: from, Name: "a.txt"},
+		{Title: "Folder from macbook", Message: "photos, 1 file", Path: "/in/photos"}:                   {From: from, Name: "photos", Files: 1, Folder: true},
+		{Title: "Clipboard from macbook", Message: "The text is ready to paste"}:                        {From: from, Clipboard: "text"},
+		{Title: "Clipboard from macbook", Message: "Saved as clipboard.png", Path: "/in/clipboard.png"}: {From: from, Clipboard: "image", Name: "clipboard.png"},
 	} {
 		if got := arrivalNote(a, "/in"); got != want {
 			t.Errorf("%+v, want %+v", got, want)

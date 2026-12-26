@@ -359,8 +359,9 @@ func waitFor(t *testing.T, what string, ok func() bool) {
 	t.Fatalf("timeout: %s", what)
 }
 
-// TestTwoDevices syncs with two real Syncthings.
-func TestTwoDevices(t *testing.T) {
+// twoDevices runs two engines with real Syncthings.
+func twoDevices(t *testing.T) (ctx context.Context, a, b *Store) {
+	t.Helper()
 	if _, err := exec.LookPath("syncthing"); err != nil {
 		if os.Getenv("BIRDCP_TEST_SYNC") != "" {
 			t.Fatal(err)
@@ -374,7 +375,7 @@ func TestTwoDevices(t *testing.T) {
 	}
 	t.Cleanup(func() { os.RemoveAll(root) })
 	t.Setenv("HOME", root)
-	a, b := &Store{filepath.Join(root, "a", "conf")}, &Store{filepath.Join(root, "b", "conf")}
+	a, b = &Store{filepath.Join(root, "a", "conf")}, &Store{filepath.Join(root, "b", "conf")}
 	portA, portB := freePort(t), freePort(t)
 	lo := netip.MustParseAddr("127.0.0.1")
 	list := func() ([]devices.Device, error) {
@@ -388,8 +389,15 @@ func TestTwoDevices(t *testing.T) {
 	} {
 		go func() { e.Run(ctx, lo); done <- struct{}{} }()
 	}
-	defer func() { cancel(); <-done; <-done }()
+	t.Cleanup(func() { cancel(); <-done; <-done })
 	waitFor(t, "engine", func() bool { return a.CheckService() == nil && b.CheckService() == nil })
+	return ctx, a, b
+}
+
+// TestTwoDevices syncs with two real Syncthings.
+func TestTwoDevices(t *testing.T) {
+	ctx, a, b := twoDevices(t)
+	root := os.Getenv("HOME")
 
 	notes := folder(t, "a", "notes")
 	write := func(path, text string) {
