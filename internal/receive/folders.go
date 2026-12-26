@@ -8,7 +8,7 @@ import (
 	"github.com/paolomainardi/birdcp/internal/devices"
 )
 
-// Arrival is a file, or a folder with everything in it.
+// Arrival is a file, a folder with everything in it, or a clipboard.
 type Arrival struct {
 	From devices.Device
 	Name string
@@ -16,6 +16,9 @@ type Arrival struct {
 	Files  int
 	Folder bool
 	Size   int64
+	// Clipboard is "text" or "image" for a clipboard. Name is then empty,
+	// unless it was saved as a file.
+	Clipboard string
 }
 
 // quietAfter ends a folder when its sender does not say that it is complete:

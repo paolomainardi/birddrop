@@ -5,6 +5,7 @@
 - [Several devices](#several-devices)
 - [The output of a command](#the-output-of-a-command)
 - [Where files land](#where-files-land)
+- [Clipboard](#clipboard)
 - [History](#history)
 - [Notifications](#notifications)
 - [The right-click menu](#the-right-click-menu)
@@ -18,6 +19,7 @@
 | Command                              | What it does                                                      |
 | ------------------------------------ | ----------------------------------------------------------------- |
 | `birdcp <file>... <device>:...`      | Sends files. Add `-r` for folders                                 |
+| `birdcp clip <device>:`              | Puts the text or image on this [clipboard](#clipboard) on the other device |
 | `birdcp history [<device>:]`         | Shows [what this device received](#history), from one device or from all |
 | `birdcp - <device>:<name>`           | Sends [the output of a command](#the-output-of-a-command)         |
 | `birdcp sync list`                   | Shows the folders in sync. [All the sync commands](sync.md)       |
@@ -44,6 +46,7 @@ In a script, the output is plain text. The exit code is `0` when everything arri
 | `-inbox <dir>`     | Changes where files land, for example `-inbox ~/Desktop`                           |
 | `-max-size <bytes>` | Refuses larger files                                                              |
 | `-no-notify`       | Turns off desktop notifications                                                    |
+| `-no-clipboard`    | Does not let your other devices replace the clipboard                              |
 | `-no-update-check` | Stops looking for new versions                                                     |
 | `-port <port>`     | Changes the port, `44144` by default. Pass the same `-port` when you copy to this device |
 | `-no-menu`         | Leaves the file manager alone. Only for `service install`                          |
@@ -95,9 +98,27 @@ When you repeat a copy that stopped halfway:
 | A smaller file         | It starts again                                                     |
 | A folder               | It starts again in a new folder, and you can delete the partial one |
 
+## Clipboard
+
+`birdcp clip <device>:` sends plain text and PNG images, up to 32 MB. It replaces what is on the clipboard of the other device, and a notification there says which device it came from. For anything else, save it to a file and send the file.
+
+- **Passwords.** birdcp refuses a clipboard that a password manager marked as secret. Not all of them do.
+- **No desktop.** The other device saves the content with the received files, as `clipboard.txt` or `clipboard.png`, and the command says why.
+- **Turn it off.** Run `birdcp service install -no-clipboard` on the device that should refuse it.
+
+On macOS, nothing else is needed. On Linux, both sides need `wl-clipboard` on Wayland, or `xclip` on X11.
+
+If a Linux device saves a file while its desktop is on, systemd does not know the display. Run this there, and add it to the startup of the desktop:
+
+```sh
+systemctl --user import-environment WAYLAND_DISPLAY DISPLAY XAUTHORITY
+```
+
+To send a file that is called `clip`, write `./clip`.
+
 ## History
 
-`birdcp history` shows the last 20 files and folders that arrived, the newest first. It says when a file is not there any more.
+`birdcp history` shows the last 20 files and folders that arrived, the newest first. It says when a file is not there any more. A clipboard is in the list too, without its content.
 
 | Option        | What it does                                      |
 | ------------- | ------------------------------------------------- |

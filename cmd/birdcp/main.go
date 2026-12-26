@@ -23,6 +23,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/paolomainardi/birdcp/internal/bind"
+	"github.com/paolomainardi/birdcp/internal/clipboard"
 	"github.com/paolomainardi/birdcp/internal/devices"
 	"github.com/paolomainardi/birdcp/internal/filemenu"
 	"github.com/paolomainardi/birdcp/internal/history"
@@ -47,6 +48,7 @@ var commandList = []commandHelp{
 	{"status", "", "say whether this device is signed in and ready"},
 	{"devices", "", "list your devices and which are ready"},
 	{"login", "", "sign in and save the list of your devices"},
+	{"clip", "<device>:", "put this clipboard on another device"},
 	{"history", "[<device>:]", "show what this device received"},
 	{"sync", "<folder> <device>:", "keep a folder the same on another device"},
 	{"receive", "", "receive files until stopped"},
@@ -152,6 +154,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	// It also has a device at the end. A file called "sync" is "./sync".
 	if args[0] == "sync" {
 		return runSync(ctx, args[1:], os.Stdin, stdout, stderr)
+	}
+	if args[0] == "clip" {
+		return runClip(ctx, args[1:], stdout, stderr)
 	}
 	// A device at the end of it is a filter.
 	if args[0] == "history" {
@@ -600,11 +605,12 @@ func shownName(path string) string {
 }
 
 type receiveOptions struct {
-	port     *uint16
-	inbox    *string
-	maxSize  *int64
-	noNotify *bool
-	noUpdate *bool
+	port        *uint16
+	inbox       *string
+	maxSize     *int64
+	noNotify    *bool
+	noClipboard *bool
+	noUpdate    *bool
 }
 
 func maxSizeFlag(fs *flag.FlagSet) *int64 {
@@ -639,11 +645,12 @@ func receiveFlags(fs *flag.FlagSet) (receiveOptions, error) {
 		return receiveOptions{}, err
 	}
 	return receiveOptions{
-		port:     portFlag(fs),
-		inbox:    fs.String("inbox", dir, "`directory` for received files"),
-		maxSize:  maxSizeFlag(fs),
-		noNotify: fs.Bool("no-notify", false, "do not show desktop notifications"),
-		noUpdate: fs.Bool("no-update-check", false, "do not look for a new birdcp release once a day"),
+		port:        portFlag(fs),
+		inbox:       fs.String("inbox", dir, "`directory` for received files"),
+		maxSize:     maxSizeFlag(fs),
+		noNotify:    fs.Bool("no-notify", false, "do not show desktop notifications"),
+		noClipboard: fs.Bool("no-clipboard", false, "do not let your other devices replace the clipboard"),
+		noUpdate:    fs.Bool("no-update-check", false, "do not look for a new birdcp release once a day"),
 	}, nil
 }
 
@@ -666,6 +673,9 @@ func runReceive(ctx context.Context, args []string, stderr io.Writer) error {
 	}
 	defer in.Close()
 	srv := &receive.Server{Inbox: in, Dir: shortDir(*opts.inbox), Log: log, MaxSize: *opts.maxSize, Authorize: authorize}
+	if !*opts.noClipboard {
+		srv.Clipboard = clipboard.Write
+	}
 	received, err := history.Default()
 	if err != nil {
 		return err
@@ -698,6 +708,9 @@ func runReceive(ctx context.Context, args []string, stderr io.Writer) error {
 }
 
 func arrivalNote(a receive.Arrival, dir string) notify.Note {
+	if a.Clipboard != "" {
+		return clipboardNote(a, dir)
+	}
 	n := notify.Note{Title: "File from " + a.From.Name, Message: a.Name, Path: arrivalPath(a, dir)}
 	if a.Folder {
 		n.Title, n.Message = "Folder from "+a.From.Name, a.Name+", "+count(a.Files, "file")
@@ -904,6 +917,7 @@ func runService(ctx context.Context, args []string, stdout, stderr io.Writer) er
 			"-inbox=" + dir,
 			"-max-size=" + strconv.FormatInt(*opts.maxSize, 10),
 			"-no-notify=" + strconv.FormatBool(*opts.noNotify),
+			"-no-clipboard=" + strconv.FormatBool(*opts.noClipboard),
 			"-no-update-check=" + strconv.FormatBool(*opts.noUpdate),
 		})
 		if err != nil {

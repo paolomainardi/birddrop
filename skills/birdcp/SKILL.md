@@ -1,6 +1,6 @@
 ---
 name: birdcp
-description: Copy files and folders between the user's own NetBird devices, or keep a folder in sync on two of them, with the birdcp command line tool. Use this skill whenever the user wants to send, copy, move or share a file, folder, screenshot, log or build output to another of their machines ("send this to my mac", "copy the report to my desktop", "get this file onto my laptop"), wants the same folder on two machines ("keep my notes in sync with the desktop", "why is this folder not syncing"), mentions birdcp, asks for a Taildrop or AirDrop equivalent on NetBird, or has trouble with birdcp login, its service or its devices, even when they do not name the tool.
+description: Copy files and folders between the user's own NetBird devices, send the clipboard to another one, or keep a folder in sync on two of them, with the birdcp command line tool. Use this skill whenever the user wants to send, copy, move or share a file, folder, screenshot, log or build output to another of their machines ("send this to my mac", "copy the report to my desktop", "get this file onto my laptop"), wants the same folder on two machines ("keep my notes in sync with the desktop", "why is this folder not syncing"), wants to paste on one device what they copied on another, mentions birdcp, asks for a Taildrop or AirDrop equivalent on NetBird, or has trouble with birdcp login, its service or its devices, even when they do not name the tool.
 ---
 
 # birdcp
@@ -36,9 +36,17 @@ If a file of 1 MiB or more stops halfway, send that file again: it continues whe
 
 A folder marked `!` and `incomplete` misses the files listed above it. Send the whole folder again: it arrives complete under a new name, such as `photos (1)`, and the incomplete one stays until the user removes it. Sending only the missing files puts them at the top of the inbox, outside the folder.
 
+## Send the clipboard
+
+`birdcp clip desktop:` puts the text or PNG image that is on this device's clipboard on the clipboard of the other one. It replaces what was there.
+
+- Run it only when the user asks for the clipboard: it can hold something private. To send text or a file of your own, use a copy.
+- Exit code `0` means it arrived. A line with `saved as a file` means that the other device has no desktop session or misses a tool: tell the user the path after `In`, and the command after `→`.
+- `marked the clipboard as secret` means a password manager put it there. Do not work around it.
+
 ## See what arrived
 
-`birdcp history -json` lists what this device received, the newest first: `time`, `device`, `name`, `kind`, `files`, `size` and `path`. `exists` is false when the user moved or deleted it. It shows 20 entries; `-n 0` shows all, and `birdcp history -json macbook:` only those from one device. Use it to find "the file I just sent from my laptop" instead of guessing in the inbox.
+`birdcp history -json` lists what this device received, the newest first: `time`, `device`, `name`, `kind`, `files`, `size` and `path`. `exists` is false when the user moved or deleted it. A `kind` of `clipboard` with an empty `path` went on the clipboard. It shows 20 entries; `-n 0` shows all, and `birdcp history -json macbook:` only those from one device. Use it to find "the file I just sent from my laptop" instead of guessing in the inbox.
 
 ## Keep a folder in sync
 
@@ -93,6 +101,7 @@ If `birdcp` is not installed, suggest `brew install paolomainardi/tap/birdcp`, o
 | `birdcp is not running on the other device` | `birdcp service install` has to run on the **other** device |
 | `the other device does not answer`, or `birdcp does not answer` in the list | A NetBird access policy must allow TCP port `44144` between the devices |
 | `needs Syncthing to sync folders` | Install it on the device in the message, with the command it shows. Ask the user first |
+| `does not accept a clipboard` | The user turned it off there with `-no-clipboard`. Send a file instead |
 | A sync stays on `starting` | The NetBird access policy must also allow TCP port `44145` |
 | `NetBird is not connected` | The user runs `netbird up` |
 

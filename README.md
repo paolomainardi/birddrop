@@ -13,6 +13,7 @@
 <p align="center">
   <a href="#get-started">Get started</a> ·
   <a href="#send-files">Send files</a> ·
+  <a href="#send-the-clipboard">Clipboard</a> ·
   <a href="#sync-a-folder">Sync a folder</a> ·
   <a href="#send-with-a-right-click">Right-click</a> ·
   <a href="#use-it-from-an-ai-agent">AI agents</a><br>
@@ -26,6 +27,7 @@
 
 ```sh
 birdcp photo.png desktop:        # send a file
+birdcp clip desktop:             # send what you just copied
 birdcp sync ~/notes desktop:     # keep a folder the same on both
 ```
 
@@ -85,6 +87,16 @@ pg_dump db | birdcp - desktop:db.sql   # the output of a command
 Files land in `~/Downloads/birdcp`, and a notification says so. A second `notes.pdf` becomes `notes (1).pdf`. `birdcp history` shows what arrived and from which device.
 
 If a copy stops halfway, run it again. A file over 1 MB continues from where it stopped.
+
+## Send the clipboard
+
+Copy some text or take a screenshot, then:
+
+```sh
+birdcp clip desktop:
+```
+
+Paste it on the other device. A device without a desktop saves it as a file instead. [More about the clipboard](docs/reference.md#clipboard), and how to turn it off.
 
 ## Sync a folder
 
@@ -159,7 +171,7 @@ Choose `rsync` to copy to a server. [How we measured](docs/benchmark.md).
 
 Once a day, birdcp asks GitHub whether there is a new version. It says nothing about your files or devices, and you can [turn it off](docs/reference.md#updates).
 
-The reasons and the limits are in the design decisions, for [copies](docs/adr/0001-trust-the-users-own-devices.md) and for [sync](docs/adr/0002-two-way-sync-through-syncthing.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
+The reasons and the limits are in the design decisions, for [copies](docs/adr/0001-trust-the-users-own-devices.md), for the [clipboard](docs/adr/0003-send-the-clipboard-to-another-device.md) and for [sync](docs/adr/0002-two-way-sync-through-syncthing.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## Fix a problem
 
